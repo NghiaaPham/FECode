@@ -3,7 +3,6 @@ import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { authUtils } from '../../services/apiService';
 import authService from '../../services/authService';
-import { useToast } from '../../contexts/ToastContext';
 import { useAuth } from '../../contexts/AuthContext';
 import EmailVerificationModal from '../../components/EmailVerificationModal';
 import GoogleLoginButton from '../../components/GoogleLoginButton';
@@ -22,7 +21,6 @@ const Login = () => {
   const [showModal, setShowModal] = useState(false);
   const [userEmail, setUserEmail] = useState('');
   const navigate = useNavigate();
-  const toast = useToast();
   const { refreshUser } = useAuth();
 
   const handleChange = (e) => {
@@ -39,23 +37,42 @@ const Login = () => {
   const redirectBasedOnRole = (user) => {
     console.log('🔍 User from API:', user);
 
-    // ✅ BE trả về PascalCase: RoleName, RoleId
-    const role = user.RoleName || user.roleName || user.Role || user.role;
-    const roleId = user.RoleId || user.roleId;
+    // ✅ BE trả về lowercase từ api.js: roleName, roleId
+    const role = user.roleName || user.RoleName || user.Role || user.role;
+    const roleId = user.roleId || user.RoleId;
 
     console.log('📋 Role info:', { role, roleId });
 
-    // Admin/Staff -> /admin, Customer -> /home
-    if (
-      role?.toLowerCase() === 'admin' ||
-      role?.toLowerCase() === 'staff' ||
-      roleId === 1 ||
-      roleId === 2
-    ) {
-      console.log('✅ Redirect to /admin');
+    // ✅ CORRECT Role mapping based on backend:
+    // RoleId 1 = Admin      → /admin
+    // RoleId 2 = Staff      → /admin  
+    // RoleId 3 = Technician → /technician
+    // RoleId 4 = Customer   → /home
+    
+    if (roleId === 1 || role?.toLowerCase() === 'admin') {
+      console.log('✅ Redirect Admin to /admin');
       navigate('/admin');
+    } else if (roleId === 2 || role?.toLowerCase() === 'staff') {
+      console.log('✅ Redirect Staff to /admin');
+      navigate('/admin');
+    } else if (roleId === 3 || role?.toLowerCase() === 'technician') {
+      console.log('✅ Redirect Technician to /technician');
+      // Copy token to technician-specific storage for backward compatibility
+      const token = authUtils.getToken();
+      if (token) {
+        localStorage.setItem('technician_access_token', token);
+        localStorage.setItem('technician_user_id', String(user.userId || user.UserId));
+        localStorage.setItem('technician_full_name', user.fullName || user.FullName);
+        localStorage.setItem('technician_role', role);
+      }
+      navigate('/technician');
+    } else if (roleId === 4 || role?.toLowerCase() === 'customer') {
+      // Customer
+      console.log('✅ Redirect Customer to /home');
+      navigate('/home');
     } else {
-      console.log('✅ Redirect to /home');
+      // Default fallback
+      console.log('⚠️ Unknown role, redirect to /home');
       navigate('/home');
     }
   };
@@ -130,7 +147,7 @@ const Login = () => {
     try {
       console.log('Attempting login with:', { username: formData.username });
       // Sử dụng authService.login() để tự động lấy full profile
-      const result = await authService.login(formData.username, formData.password);
+      await authService.login(formData.username, formData.password);
 
       await refreshUser();
       // authService.login() đã tự động lưu token và full profile vào localStorage
@@ -248,6 +265,8 @@ const Login = () => {
               </Link>
 
               {/* ICON ĐƠN GIẢN - HOẠT ĐỘNG */}
+              {/* Social Login - Tạm thời tắt cho đến khi cấu hình Google Cloud Console */}
+              {false && (
               <div className="d-flex justify-content-center gap-3 mb-3">
                 <div style={{ position: 'relative', width: '50px', height: '50px' }}>
                   <i
@@ -293,6 +312,7 @@ const Login = () => {
                   </div>
                 </div>
               </div>
+              )}
 
               <p className="text-muted">
                 New user?{' '}
